@@ -691,6 +691,8 @@ suivie, vérification en navigateur réel comprise.
 
 ### Lot 3 — Déplacer, renommer, copier, corbeille — ~5 j — backend additif + frontend
 
+> **2026-12-05 — décisions.** Corbeille abandonnée (Q1) ; pas de refus des nouvelles opérations dans les partages d'app (Q2). Ce lot devient le lot 5 de `FEUILLE_DE_ROUTE.md`, qui fait foi ; le texte ci-dessous est conservé en archive.
+
 - **Préalable** : trancher Q1 (corbeille) et Q2 (partages gérés par une app). Ce lot modifie
   `storage` et ajoute des routes : au sens de `CLAUDE.md` il relève du régime « chantier » ; le
   tableau 3.1 de ce document est le brouillon du contrat à figer.

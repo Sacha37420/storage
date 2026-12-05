@@ -214,6 +214,31 @@ Ce champ n'est pas modifiable par l'API ; il se pose par commande (section 4). I
 | Un espace par ressource métier (bien, projet, arbre…) | b, par préfixe, puis membres |
 | Lecture anonyme | aucune : l'app republie elle-même par un proxy (cas `restauration`) |
 
+### Les apps qui consomment l'API
+
+Relevé du 2026-12-05 dans le `backend/api/storage_client.py` de chaque app (et, pour le
+navigateur, la feuille de route, lot 2). Huit apps en service, plus `pro-domicile` en attente du
+réglage côté storage. L'interface de `storage` elle-même utilise en plus `GET /api/me/` et toutes
+les routes de partages. Routes abrégées : `files` = `/api/files/<espace>/`, `content` =
+`…/content/<chemin>`, `shares` = `/api/shares/`.
+
+| App | Voie | Espace(s) | Routes utilisées |
+|---|---|---|---|
+| `carto-lab` | a + c (`azp=carto-lab`) | `carto-lab` | `POST files`, `GET`/`DELETE content` |
+| `code-route` | a (`azp=code-route`) | `code-route` | `POST files`, `GET`/`DELETE content` |
+| `craft-lab` | a + c (`azp=craft-lab`) ; le navigateur lit aussi les icônes | `craft-lab` | `POST files` ; navigateur : `GET content` |
+| `restauration` | b, un partage (`restauration-admin`) | `restauration` | `POST files`, `GET`/`DELETE content` |
+| `conciergerie` | b, préfixe (`conciergerie-admin`) | `conciergerie-bien-<id>` | `POST files`, `GET`/`DELETE content` ; `POST`/`GET shares`, `PATCH shares/<nom>/` (parent) ; `GET`/`POST`/`DELETE` membres |
+| `traitement-de-fichiers-compils` | b, préfixe (`traitement-de-fichiers-compils-admin`) | `tdfc-<id>`, conteneur `traitement-de-fichiers-compils` | les mêmes, plus `GET files` (liste), `DELETE shares/<nom>/` |
+| `arbre-genealogique` | b, préfixe (`arbre-genealogique-admin`) ; le navigateur lit aussi les médias des arbres privés | `arbre-genealogique-tree-<id>`, conteneur `arbre-genealogique` | `POST files`, `GET`/`DELETE content` ; `POST`/`GET shares`, `PATCH` (parent) ; `GET`/`POST`/`DELETE` membres ; navigateur : `GET content` |
+| `atelier-3d` | b, préfixe (`atelier-3d-admin`) ; le navigateur lit aussi les photos | `atelier-3d-project-<id>`, conteneur `atelier-3d` | les mêmes, plus `GET files` (liste) et `DELETE shares/<nom>/` |
+| `pro-domicile` *(réglage demandé, sso-lab#32)* | b, préfixe (`pro-domicile-admin`) | `pro-domicile-<empreinte>` | `POST files`, `GET`/`DELETE content` |
+
+Le navigateur présente le jeton de l'utilisateur, émis pour le client de l'app : ce client doit donc
+figurer dans `KEYCLOAK_TRUSTED_CLIENTS`, même quand le backend de l'app passe par un compte de
+service. Tous les clients comptent sur le **201** au `POST` et sur le **remplacement** au même
+chemin (section 1).
+
 ---
 
 ## 4. Espaces et partages

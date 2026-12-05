@@ -10,7 +10,7 @@ L'analyse de l'ergonomie et les décisions du propriétaire (Q1 à Q6, 2026-10-1
 `ergonomie` n'existe plus, et l'app est hors `DEBUG`.
 
 Les lots ci-dessous reprennent son plan, corrigé selon les décisions, plus les constats de l'analyse
-du 2026-10-31 (vue d'ensemble : `to_do_global.md`). **Neuf apps consomment l'API : aucune route
+du 2026-10-31 (vue d'ensemble : `to_do_global.md`). **Huit apps consomment l'API (neuf avec pro-domicile, en attente), plus l'interface de storage : aucune route
 existante ne doit changer de forme.** [C] constaté, [D] déduit.
 
 ## Commande de test
@@ -72,13 +72,13 @@ Le README le dit lui-même (l. 270).
 **Objectif :** une app consommatrice trouve tout dans le README ; l'exemple de `.env` est juste.
 **Tâches :**
 - [x] README : retirer le renvoi vers `/api/schema/` et `/api/docs/` (404 hors DEBUG, l. 27) ; « runserver » → gunicorn (l. 283) ; tests (l. 270) ; §7 (sélection et gestes livrés) — fait le 2026-11-08 (travail de nuit, documentation seule)
-- [ ] Tableau des neuf consommateurs : voie (jeton transmis, compte de service, préfixe), partage ou préfixe, routes utilisées
-- [ ] 2026-12-05 : y ajouter **pro-domicile** (dixième consommateur) — compte de service `pro-domicile-admin`, préfixe `pro-domicile-` (un partage par professionnel + un pour l'aide), demandé dans sso-lab#32. Aucun code à changer côté storage ; la variable gérée `KEYCLOAK_SERVICE_WRITE_PREFIXES` est posée par l'administration du lab. Une fois en service : ajouter la paire à `.env.example` et passer « neuf » à « dix » dans l'en-tête
-- [ ] `.env.example` : `KEYCLOAK_TRUSTED_CLIENTS` (8 clients en service, 2 dans l'exemple) ; tdfc, arbre et atelier sont passés de `SERVICE_WRITE_SHARES` à `SERVICE_WRITE_PREFIXES`
-- [ ] Mettre à jour l'en-tête de `to_do_storage.md`, et le texte de son lot 3 : corbeille et refus dans les partages d'app sont abandonnés (Q1, Q2) — 2026-11-08 : une ligne d'en-tête datée ajoutée (renvoi ici) ; le texte du lot 3 n'est pas réécrit (archive)
+- [x] Tableau des consommateurs : voie (jeton transmis, compte de service, préfixe), partage ou préfixe, routes utilisées — README § 3, « Les apps qui consomment l'API » (2026-12-05). Recompte : **huit apps** ont un `storage_client.py` ; le « neuf » de 2026-10-11 comptait l'interface de storage elle-même
+- [ ] 2026-12-05 : y ajouter **pro-domicile** (neuvième app) — ligne ajoutée au tableau, marquée « réglage demandé » — compte de service `pro-domicile-admin`, préfixe `pro-domicile-` (un partage par professionnel + un pour l'aide), demandé dans sso-lab#32. Aucun code à changer côté storage ; la variable gérée `KEYCLOAK_SERVICE_WRITE_PREFIXES` est posée par l'administration du lab. Reste, une fois le réglage posé : ajouter la paire à `.env.example`, retirer la mention « réglage demandé » du tableau
+- [x] `.env.example` : `KEYCLOAK_TRUSTED_CLIENTS` ; tdfc, arbre et atelier passés de `SERVICE_WRITE_SHARES` à `SERVICE_WRITE_PREFIXES` ; `KEYCLOAK_REALM` et `KEYCLOAK_REQUIRED_GROUPS` ajoutés (présents en service, absents de l'exemple) — 2026-12-05. Valeurs déduites du code des apps [D] : la liste de confiance de l'exemple en compte 6 contre 8 relevés en service le 2026-10-31 ; les valeurs en service (variables gérées) ne sont pas lisibles depuis l'espace, l'écart reste à confirmer par l'administration du lab
+- [ ] Mettre à jour l'en-tête de `to_do_storage.md`, et le texte de son lot 3 : corbeille et refus dans les partages d'app sont abandonnés (Q1, Q2) — 2026-11-08 : une ligne d'en-tête datée ajoutée (renvoi ici) ; le texte du lot 3 n'est pas réécrit (archive) ; 2026-12-05 : note datée en tête de ce lot 3 (Q1, Q2, renvoi au lot 5 ici)
 **Tests à passer avant de clore le lot :**
-- [ ] Les clés Keycloak de `.env` et de `.env.example` sont les mêmes (valeurs mises à part) ; relecture du tableau des consommateurs contre leur code
-**Vérifié le :**
+- [x] Les clés Keycloak de `.env` et de `.env.example` sont les mêmes (valeurs mises à part) ; relecture du tableau des consommateurs contre leur code
+**Vérifié le :** 2026-12-05 — clés : liste `env_list` du `.env` déployé (outil `lab`) comparée par `diff` aux clés `KEYCLOAK_*` de `.env.example` : 9 et 9, identiques (avant correction : `KEYCLOAK_REALM` et `KEYCLOAK_REQUIRED_GROUPS` manquaient). Tableau : relu contre le `backend/api/storage_client.py` de chacune des neuf apps (récupéré par `gh api`, appels `requests.*` relevés un par un) et contre le lot 2 pour les lectures du navigateur. Valeurs du `.env` en service non comparées (variables gérées, illisibles). Lot non clos : la tâche pro-domicile attend le réglage (sso-lab#32).
 
 ## Lot 5 — Déplacer, renommer, copier ; dossiers vides   ·   statut : à faire
 **Objectif :** lot 3 de `to_do_storage.md`, sans corbeille (Q1) et sans refus dans les partages d'app (Q2).
