@@ -354,7 +354,7 @@ chaque nouvelle app.
 
 L'interface a les gestes usuels livrés le 2026-10-11 (lots 0 à 2 de `to_do_storage.md`) :
 sélection, clavier, menu contextuel, suppression annulable, glisser-déposer, file d'envoi, conflits
-de nom. Depuis le 2026-12-05 (lot 6 de la feuille de route, non encore déployé) : archive zip
+de nom. Depuis le 2026-12-05 (lot 6 de la feuille de route, en service, gestes en navigateur réel à vérifier) : archive zip
 d'une sélection ou d'un dossier fabriquée dans le navigateur (plafond 2 Go, sans compression),
 téléchargement avec progression, panneau « Informations », « Copier le lien » (adresse de
 l'interface, `?sel=` sélectionne le fichier ; connexion et droit requis), espace occupé par dossier.
