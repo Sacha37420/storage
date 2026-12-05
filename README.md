@@ -76,7 +76,7 @@ Objet membre : `{"member_email", "role", "added_at"}`, `role` valant `read` ou `
 | `DELETE /api/shares/<nom>/members/<courriel>/` | — | vide | 204 · 404 s'il n'était pas membre |
 
 Les routes `PATCH`, `DELETE` et `members` d'un partage sont réservées à son **propriétaire**.
-Un nom de partage est un slug : minuscules, chiffres, tirets, 2 à 64 caractères, sans tiret aux
+Un nom de partage est un slug : minuscules, chiffres, tirets, 1 à 64 caractères (le message d'erreur dit « 2 », à tort), sans tiret aux
 extrémités. Il est immuable et ne peut pas reprendre le nom d'un compte déjà vu par l'API.
 
 `tree` (dans `GET /api/shares/`) est l'arborescence des partages visibles par l'appelant :
@@ -88,14 +88,14 @@ extrémités. Il est immuable et ne peut pas reprendre le nom d'un compte déjà
 
 Utilisé par les apps du lab, donc **à ne pas changer sans les prévenir** : les quatre routes de
 fichiers (forme de l'objet, code 201, remplacement au `POST`, `?prefix=`), `POST /api/shares/`,
-`DELETE /api/shares/<nom>/`, et les trois routes de membres.
+`GET /api/shares/` (clé `owned`, lue par les apps à conteneur), `PATCH /api/shares/<nom>/`
+(rattachement au conteneur), `DELETE /api/shares/<nom>/`, et les trois routes de membres.
 
-Utilisé par le seul frontend de `storage` : `GET /api/me/`, `GET /api/shares/`,
-`PATCH /api/shares/<nom>/`.
+Utilisé par le seul frontend de `storage` : `GET /api/me/`, et les clés `member_of` et `tree` de
+`GET /api/shares/`.
 
-Ne pas s'appuyer dessus : le code renvoyé par `POST /api/shares/` quand le nom est déjà pris (400
-attendu, mais une app du lab a constaté un 500) — tester l'existence autrement, par exemple en
-lisant d'abord les membres.
+`POST /api/shares/` sur un nom déjà pris répond **400** (`{"name": […]}`), figé par un test
+depuis le 2026-12-05. Le 500 qu'une app avait constaté autrefois ne se reproduit pas.
 
 ### Ce que l'API ne fait pas
 
@@ -297,10 +297,12 @@ docker run --rm --env-file storage/.env --network none \
   python manage.py test --settings=config.settings_test api
 ```
 
-Ils couvrent la politique de service du contenu, les contrôles d'accès de la route de contenu et le
-refus de `?token=` sur toutes les routes (`backend/api/tests/`, 66 tests au dernier passage, le
-2026-11-01). Les autres routes (liste, dépôt, partages, membres, hiérarchie) n'ont pas encore de
-tests de contrat (lot 3 de `FEUILLE_DE_ROUTE.md`).
+Ils couvrent la politique de service du contenu, les contrôles d'accès de la route de contenu, le
+refus de `?token=` sur toutes les routes, et le **contrat** de toutes les routes dont dépendent les
+apps : liste, dépôt et remplacement, partages, membres, hiérarchie et `set_share_parent`, comptes de
+service par partage et par préfixe (`backend/api/tests/test_contrat.py`). 113 tests au dernier
+passage, le 2026-12-05. Un test de contrat qui rougit signale un changement d'interface : prévenir
+les apps avant de toucher au test.
 
 Frontend :
 - tests unitaires sous vitest (`cd frontend && npm test` : `pages/browser/logic/*.spec.ts`,

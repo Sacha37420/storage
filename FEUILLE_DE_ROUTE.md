@@ -52,8 +52,8 @@ Consommateurs revérifiés par grep : les trois `mediaUrl`/`iconUrl` ne visent q
 2026-11-01 — non déployé. Même commande : 66 tests OK ; avec l'`authentication.py` d'avant, 7 échecs (les refus de `?token=` sur le contenu). `vitest` : 88 tests OK ; image `storage-frontend:candidat` construite ; `docker compose config` : `host_ip: 127.0.0.1`. Grep `dev/` et `dev2/` : plus aucun `?token=` vers storage hors des trois apps du secteur C (corrigées, non déployées).
 Statut passé à « livré » le 2026-11-08 (relecture de nuit) : toutes les tâches et tous les tests cochés, images vérifiées en navigateur le 2026-11-01 (commit `2e4e95c`), mis en service le même jour (section « Mise en service » plus bas ; conteneurs `storage-*` créés le 2026-11-01 à 04 h 18).
 
-## Lot 3 — Tests de contrat de l'API existante   ·   statut : à faire
-**Objectif :** figer ce dont dépendent les neuf consommateurs, avant tout changement d'interface.
+## Lot 3 — Tests de contrat de l'API existante   ·   statut : livré
+**Objectif :** figer ce dont dépendent les consommateurs (dix apps et une extension au 2026-12-05), avant tout changement d'interface.
 **Constat [C] :** aucun test pour :
 - `POST`/`GET /api/files/<espace>/` et `?prefix=` ;
 - `shares/*`, `members/*` ;
@@ -62,11 +62,12 @@ Statut passé à « livré » le 2026-11-08 (relecture de nuit) : toutes les tâ
 
 Le README le dit lui-même (l. 270).
 **Tâches :**
-- [ ] Tests de liste, de dépôt (201, remplacement au `POST`), de partages et membres, de préfixe de service et de hiérarchie
-- [ ] Vérifier le 500 annoncé sur un nom de partage en doublon (README l. 93) : probablement un 400 désormais [D]
+- [x] Tests de liste, de dépôt (201, remplacement au `POST`), de partages et membres, de préfixe de service et de hiérarchie — `backend/api/tests/test_contrat.py`, 47 tests (2026-12-05) : `/api/me/`, liste et `?prefix=`, dépôt (201, forme, remplacement avec nouveau blob, type deviné, 400 fichier absent / chemin invalide / trop gros, 404, 403 lecture seule), suppression 204 puis 404 ; partages (201, forme, minuscules, 400 nom invalide / déjà pris / nom de compte / parent refusé, `owned`/`member_of`/`tree`, suppression en cascade des fichiers, 400 avec enfants, 403 non-propriétaire, 404) ; membres (201, rôle par défaut, mise à jour du rôle en 201, 400, liste, 204 puis 404, perte d'accès) ; hiérarchie (rattacher, détacher, 400 cycle / soi-même / autrui / absent, aucun héritage de droits, ancêtre `accessible: false` sans voisins, `set_share_parent` qui déroge au propriétaire mais garde l'anti-cycle) ; comptes de service à préfixe (création au premier dépôt **et à la simple lecture de liste**, propriétaire `service:<client>`, 403 hors préfixe, partage humain existant sous le préfixe accessible, conteneur + rattachement + membres, suppression, pas de gestion des partages d'autrui) et à partage exact (lecture/écriture, 403 ailleurs, **partage non créé** : le fichier est alors déposé sans partage rattaché)
+- [x] Vérifier le 500 annoncé sur un nom de partage en doublon (README l. 93) : probablement un 400 désormais [D] — **400** `{"name": […]}` [C], figé par `test_nom_deja_pris_400` ; README corrigé
+- [x] README : section « stable » corrigée (`GET /api/shares/` clé `owned` et `PATCH /api/shares/<nom>/` sont utilisés par les apps à conteneur, pas par le seul frontend) ; longueur des noms de partage : **1** à 64 caractères [C], alors que le message d'erreur de `validators.py` et le README disaient 2 (README corrigé ; message laissé tel quel, ce lot ne change pas le code) ; section Tests à jour
 **Tests à passer avant de clore le lot :**
-- [ ] `bash chantiers/tests/essai.sh storage` vert ; une mutation provoquée dans une vue fait rougir la suite
-**Vérifié le :**
+- [x] `bash chantiers/tests/essai.sh storage` vert ; une mutation provoquée dans une vue fait rougir la suite
+**Vérifié le :** 2026-12-05 — `essai.sh` est un script du dépôt du lab, absent de cet espace (pas de Docker non plus) : lancé à sa place la même commande, celle de « Commande de test », dans un venv Python 3.12 installé depuis `backend/requirements.txt` : `python manage.py test --settings=config.settings_test api` → **113 tests OK** (66 existants + 47). Mutations, une à la fois, code restauré par `git checkout` après chacune : dépôt en 200 au lieu de 201 (10 échecs), pas de remplacement au même chemin (1 erreur), `?prefix=` ignoré (1), rôle de membre non mis à jour (1), suppression d'un partage qui a des enfants (1 erreur), membre existant en 200 (1), mauvais propriétaire du partage auto-créé (3 + 1 erreur), préfixe non vérifié (`permissions.py`, 6), `tree` vide (2) : **9 mutations sur 9 détectées**. Remarques hors périmètre, pour un lot futur : un compte de service peut créer par `POST /api/shares/` un partage de n'importe quel nom libre, hors de son préfixe (il ne peut pas y écrire de fichier) ; la docstring de `discovery._access_of` dit qu'aucune app n'appelle `GET /api/shares/` avec un compte de service, ce qui est faux depuis les conteneurs.
 
 ## Lot 4 — Documentation pour les consommateurs   ·   statut : livré
 **Objectif :** une app consommatrice trouve tout dans le README ; l'exemple de `.env` est juste.
