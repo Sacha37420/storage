@@ -365,16 +365,96 @@ if (ENABLED) {
     await expect(row('f:zz-a.txt')).toBeVisible();
   });
 
-  test('téléchargement groupé depuis la barre d\'actions', async () => {
+  // ── Lot 6 de la feuille de route (lot 4 de to_do_storage.md) ─────────────
+
+  /** Lecteur zip minimal, indépendant de l'app : répertoire central → contenus (méthode « stockage »). */
+  function readZip(buf: Buffer): Map<string, Buffer> {
+    const end = buf.length - 22;
+    expect(buf.readUInt32LE(end), 'fin de répertoire central').toBe(0x06054b50);
+    const count = buf.readUInt16LE(end + 10);
+    let p = buf.readUInt32LE(end + 16);
+    const out = new Map<string, Buffer>();
+    for (let i = 0; i < count; i++) {
+      expect(buf.readUInt32LE(p)).toBe(0x02014b50);
+      expect(buf.readUInt16LE(p + 10), 'méthode « stockage »').toBe(0);
+      const size = buf.readUInt32LE(p + 24);
+      const nameLen = buf.readUInt16LE(p + 28);
+      const skip = nameLen + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+      const local = buf.readUInt32LE(p + 42);
+      const name = buf.subarray(p + 46, p + 46 + nameLen).toString('utf8');
+      const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+      out.set(name, buf.subarray(start, start + size));
+      p += 46 + skip;
+    }
+    return out;
+  }
+
+  test('téléchargement d\'un fichier seul : tel quel, sans archive', async () => {
+    await row('f:zz-c.txt').click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 15_000 }),
+      page.locator('app-toolbar [data-action="download"]').click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('zz-c.txt');
+    expect(fs.readFileSync(await download.path()).toString()).toBe('c'.repeat(300));
+    await page.keyboard.press('Escape');
+  });
+
+  test('archive de 3 fichiers et d\'un sous-dossier, rouverte et comparée octet par octet', async () => {
     await row('f:zz-a.txt').click();
     await row('f:zz-b.txt').click({ modifiers: ['Control'] });
-    const names: string[] = [];
-    const onDownload = (d: { suggestedFilename(): string }) => names.push(d.suggestedFilename());
-    page.on('download', onDownload);
-    await page.locator('app-toolbar [data-action="download"]').click();
-    await expect.poll(() => names.sort(), { timeout: 15_000 }).toEqual(['zz-a.txt', 'zz-b.txt']);
-    page.off('download', onDownload);
+    await row('f:zz-c.txt').click({ modifiers: ['Control'] });
+    await row('d:zz-dossier').click({ modifiers: ['Control'] });
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 30_000 }),
+      page.locator('app-toolbar [data-action="download"]').click(),
+    ]);
+    expect(download.suggestedFilename()).toBe(`${USER}.zip`);
+    const entries = readZip(fs.readFileSync(await download.path()));
+    expect([...entries.keys()].sort()).toEqual(['zz-a.txt', 'zz-b.txt', 'zz-c.txt', 'zz-dossier/sous/y.txt', 'zz-dossier/x.txt']);
+    // Comparaison avec les octets servis par l'API, pas avec ce que le test croit avoir déposé.
+    for (const [name, data] of entries) {
+      const served = await page.evaluate(async ({ url, auth }) => {
+        const r = await fetch(url, { headers: { Authorization: auth } });
+        return Array.from(new Uint8Array(await r.arrayBuffer()));
+      }, { url: `${API}/files/${USER}/content/${enc(name)}`, auth });
+      expect(Buffer.compare(data, Buffer.from(served)), name).toBe(0);
+    }
+    await expect(page.locator('app-transfer-bar [data-test="transfer"]')).toHaveCount(0);
     await page.keyboard.press('Escape');
+  });
+
+  test('informations, « Copier le lien », et le lien rouvre le bon dossier', async () => {
+    await page.evaluate(() => {
+      (window as unknown as { __copied: string[] }).__copied = [];
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (t: string) => { (window as unknown as { __copied: string[] }).__copied.push(t); } },
+      });
+    });
+    await row('d:zz-dossier').dblclick();
+    await page.waitForSelector('.grid[aria-busy="false"]');
+    await row('f:zz-dossier/x.txt').click();
+    await page.keyboard.press('Alt+Enter');
+    const panel = page.locator('app-info-panel [role="dialog"]');
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('dd').first()).toHaveText(`${USER}/zz-dossier/x.txt`);
+    await expect(panel).toContainText('Déposé par');
+    await panel.locator('[data-action="info-copy-link"]').click();
+    const link = await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied.at(-1) ?? '');
+    expect(link).toBe(`${APP_URL}${USER}/zz-dossier?sel=x.txt`);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+
+    await page.goto(`${APP_URL}${USER}`);
+    await page.waitForSelector('.grid[aria-busy="false"]');
+    await page.goto(link);
+    await page.waitForSelector('.grid[aria-busy="false"]');
+    await expect(page.locator('.breadcrumb [aria-current="page"]')).toHaveText('zz-dossier');
+    await expect.poll(selectedIds).toEqual(['f:zz-dossier/x.txt']);
+    await expect(page.locator('app-space-tree .usage')).toContainText('dans ce dossier');
+    await page.goto(`${APP_URL}${USER}`);
+    await page.waitForSelector('.grid[aria-busy="false"]');
   });
 
   test('suppression groupée : rien ne part avant la fin du bandeau, « Annuler » restaure', async () => {

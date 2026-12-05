@@ -92,14 +92,24 @@ Repris le 2026-12-05 après la réponse de sso-lab#32 : les trois listes de `.en
 - [ ] Ceux de `to_do_storage.md` § Lot 3 ; les tests de contrat du lot 3 restent verts
 **Vérifié le :**
 
-## Lot 6 — Archive, informations, lien, espace occupé   ·   statut : à faire
+## Lot 6 — Archive, informations, lien, espace occupé   ·   statut : en cours
 **Objectif :** lot 4 de `to_do_storage.md` (frontend seul) : archive zip côté client, panneau
 « Informations », « Copier le lien », espace occupé par dossier.
+Décidé le 2026-12-05 par le propriétaire : mené ici en **régime linéaire** (frontend seul, aucune route ni aucun backend touchés).
 **Tâches :**
-- [ ] Selon `to_do_storage.md` § Lot 4
+- [x] `logic/zip.ts` : écriture d'une archive zip sans compression (stockage), noms UTF-8, CRC-32, sans dépendance ajoutée (budget du bundle)
+- [x] `logic/archive.ts` : chemins dans l'archive relatifs au dossier courant, normalisés NFC, doublons (même nom à la casse ou à la forme Unicode près) renommés « nom (2).ext » ; plafond annoncé de 2 Go, vérifié avant le premier octet téléchargé ; nom de l'archive
+- [x] « Télécharger » : un seul fichier → téléchargement avec progression ; plusieurs éléments ou un dossier → archive avec progression et annulation
+- [x] Panneau « Informations » (fichier : chemin, type, taille, créé, modifié, déposé par ; dossier : chemin, nombre de fichiers, taille, dernière modification)
+- [x] « Copier le lien » : adresse de l'interface vers le dossier (et, pour un fichier, le dossier avec le fichier sélectionné) ; exige une connexion et un droit (Q4) ; l'ouverture du lien sélectionne le fichier
+- [x] Espace occupé : par espace (existant) et par dossier courant
+- [x] `e2e/gestes.spec.ts` : le geste « téléchargement groupé » (deux téléchargements séparés) remplacé par trois gestes — fichier seul tel quel ; archive de 3 fichiers et d'un sous-dossier relue par un lecteur zip propre au test et comparée aux octets servis par l'API ; panneau, « Copier le lien », réouverture du lien avec le fichier sélectionné
 **Tests à passer avant de clore le lot :**
-- [ ] Ceux de `to_do_storage.md` § Lot 4
-**Vérifié le :**
+- [x] vitest : `zip.spec.ts` (archive relue par un lecteur indépendant du code : en-têtes, CRC, noms UTF-8, contenu octet par octet) ; `archive.spec.ts` (noms en double, accents NFC/NFD, casse, dossier courant, plafond) ; `info.spec.ts` (lignes du panneau, lien) ; `actions.spec.ts` à jour ; toute la suite verte
+- [x] Archive produite par `zip.ts` relue par un outil tiers (`python3 -m zipfile -t` / `unzip -t`) : contenu identique octet par octet
+- [x] `ng build` sans erreur, bundle initial sous le budget d'erreur (1 Mo)
+- [ ] Navigateur réel : archive de 3 fichiers et d'un sous-dossier, rouverte et comparée octet par octet ; le lien copié rouvre le bon dossier
+**Vérifié le :** 2026-12-05 — `npx vitest run` : **116 tests OK** (88 existants, dont `actions.spec.ts` mis à jour, + 28 : `zip.spec.ts` 7, `archive.spec.ts` 11, `info.spec.ts` 7, `actions.spec.ts` +3) ; le lecteur de `zip.spec.ts` est écrit à part et vérifie le CRC par `zlib.crc32` de Node. Outil tiers : archive de 4 fichiers (dont 300 Ko binaires et un chemin accentué en sous-dossier) écrite par `zip.ts` sous Node, puis `python3 -m zipfile -t` et `unzip -t` sans erreur, contenus comparés aux originaux : identiques octet par octet, noms marqués UTF-8. `npx ng build` : sans erreur, bundle initial 567 ko (546 ko avant ; au-dessus de l'avertissement de 500 ko comme avant, sous l'erreur de 1 Mo) ; `tsc -p tsconfig.app.json` sans erreur ; `e2e/gestes.spec.ts` transpilé sans erreur de syntaxe. **Non lancé** : le navigateur réel — `jouer-gestes.sh` exige Docker et le conteneur `lab-runner`, absents de cet espace ; les trois gestes écrits pour ce test n'ont donc jamais tourné. Lot non clos tant qu'ils n'ont pas été joués (`LAB_ROOT=… bash storage/frontend/e2e/jouer-gestes.sh` depuis le lab, build local, puis `--deploye` après déploiement) ou que le développeur n'a pas vérifié ces deux gestes à la main sur l'adresse d'essai.
 
 ## Lot 7 — Lecture partielle, vignettes, aperçu, grille   ·   statut : à faire
 **Objectif :** lot 5 de `to_do_storage.md`. Le passage à gunicorn qu'il prévoyait est déjà fait.

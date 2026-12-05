@@ -62,6 +62,8 @@
   <input #folderInput type="file" webkitdirectory multiple hidden data-test="folder-input" (change)="onPicked(folderInput)" />
 
   <app-upload-panel />
+  <app-transfer-bar />
+  <app-info-panel />
 
   @if (store.pendingDelete(); as pending) {
     <div class="undo" role="status">

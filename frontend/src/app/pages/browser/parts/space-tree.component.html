@@ -72,4 +72,4 @@
   }
 </section>
 
-<p class="usage">{{ store.usage() }} dans cet espace</p>
+<p class="usage">{{ store.usage() }} dans cet espace@if (store.folderUsage(); as f) {, dont {{ f }} dans ce dossier}</p>

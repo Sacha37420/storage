@@ -3,16 +3,20 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { combineLatest } from 'rxjs';
 import { A11yModule } from '@angular/cdk/a11y';
 
 import { BrowserStore, UNDO_DELAY_MS } from './browser.store';
+import { SELECT_PARAM } from './logic/info';
 import { carriesFiles, filesFromInput } from './parts/drop-files';
 import { FileDropDirective } from './parts/file-drop.directive';
 import { FileListComponent } from './parts/file-list.component';
+import { InfoPanelComponent } from './parts/info-panel.component';
 import { IconComponent } from './parts/icon.component';
 import { SharePanelComponent } from './parts/share-panel.component';
 import { SpaceTreeComponent } from './parts/space-tree.component';
 import { ToolbarComponent } from './parts/toolbar.component';
+import { TransferBarComponent } from './parts/transfer-bar.component';
 import { UploadPanelComponent } from './parts/upload-panel.component';
 
 /**
@@ -25,8 +29,8 @@ import { UploadPanelComponent } from './parts/upload-panel.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [BrowserStore],
   imports: [
-    RouterLink, A11yModule, FileDropDirective, FileListComponent, IconComponent, SharePanelComponent,
-    SpaceTreeComponent, ToolbarComponent, UploadPanelComponent,
+    RouterLink, A11yModule, FileDropDirective, FileListComponent, IconComponent, InfoPanelComponent, SharePanelComponent,
+    SpaceTreeComponent, ToolbarComponent, TransferBarComponent, UploadPanelComponent,
   ],
   templateUrl: './browser.component.html',
   styleUrl: './browser.component.scss',
@@ -54,9 +58,9 @@ export class BrowserComponent {
     };
     this.store.init();
 
-    this.route.url.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(segments => {
+    combineLatest([this.route.url, this.route.queryParamMap]).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(([segments, query]) => {
       const parts = segments.map(s => s.path);
-      this.store.setLocation(parts[0] ?? '', parts.slice(1).join('/'));
+      this.store.setLocation(parts[0] ?? '', parts.slice(1).join('/'), query.get(SELECT_PARAM));
       this.managing.set(false);
     });
 
@@ -109,6 +113,7 @@ export class BrowserComponent {
   @HostListener('document:keydown.escape')
   protected onEscape(): void {
     if (this.store.conflict()) this.store.resolveConflict('cancel');
+    else if (this.store.infoEntry()) this.store.closeInfo();
     else if (this.store.folderDialog()) this.store.folderDialog.set(false);
     else if (this.drawerOpen()) this.drawerOpen.set(false);
   }

@@ -7,10 +7,13 @@ import { catchError, of } from 'rxjs';
 import { ApiService, Me, Share, SharesResponse, ShareTreeNode, StoredFile } from '../../core/api.service';
 import { KeycloakService } from '../../core/keycloak.service';
 import { ACTIONS, ActionContext, ActionHost, FileAction } from './logic/actions';
+import { planArchive } from './logic/archive';
 import {
-  Entry, SortKey, SortState, buildEntries, filesOfEntries, filterEntries, folderNameError, formatSize, joinPath,
-  prefixOf, sortEntries,
+  Entry, SortKey, SortState, buildEntries, filesOfEntries, filesUnder, filterEntries, folderNameError, formatSize,
+  joinPath, prefixOf, sortEntries,
 } from './logic/entries';
+import { entryLink } from './logic/info';
+import { ZipInput, buildZip } from './logic/zip';
 import {
   EMPTY_SELECTION, CursorMove, SelectionState, clearSelection, lasso, moveCursor, prune, selectAll, selectOnly,
   selectRange, toggle,
@@ -50,6 +53,26 @@ export interface ConflictRequest {
   namespace: string;
   plan: UploadPlan<File>;
   taken: Set<string>;
+}
+
+/** Téléchargement en cours (un fichier, ou les fichiers d'une archive), affiché avec sa progression. */
+export interface Transfer {
+  label: string;
+  loaded: number;
+  total: number;
+  /** Fichier en cours / nombre de fichiers (archive) ; 1/1 pour un fichier seul. */
+  index: number;
+  count: number;
+}
+
+/** Enregistre un Blob sous ce nom, par le téléchargement du navigateur. */
+function saveBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Durée pendant laquelle une suppression peut être annulée. */
@@ -113,6 +136,16 @@ export class BrowserStore implements ActionHost {
   readonly uploads = signal<UploadItem<File>[]>([]);
   readonly conflict = signal<ConflictRequest | null>(null);
   readonly folderDialog = signal(false);
+
+  // ── Téléchargement, informations ───────────────────────────────────────
+  readonly transfer = signal<Transfer | null>(null);
+  /** Interrompt le fichier en cours et fait aboutir sa promesse à null. */
+  private cancelCurrent: (() => void) | null = null;
+  private transferCancelled = false;
+  /** Identifiant de l'entrée dont le panneau « Informations » est ouvert. */
+  readonly infoId = signal<string | null>(null);
+  /** Fichier à sélectionner dès que la liste est chargée (paramètre ?sel= d'un lien copié). */
+  private pendingSelect: string | null = null;
 
   /** Branchements vers le DOM, posés par BrowserComponent (sélecteurs de fichiers, champ de filtre). */
   ui: { pickFiles(): void; pickFolder(): void; focusFilter(): void } = {
@@ -207,6 +240,17 @@ export class BrowserStore implements ActionHost {
   /** Espace occupé par l'espace courant. */
   readonly usage = computed(() => formatSize(this.files().reduce((sum, f) => sum + f.size, 0)));
 
+  /** Espace occupé par le dossier courant (null à la racine : c'est l'espace entier). */
+  readonly folderUsage = computed<string | null>(() => (this.path()
+    ? formatSize(filesUnder(this.files(), this.path()).reduce((sum, f) => sum + f.size, 0))
+    : null));
+
+  /** Entrée du panneau « Informations », tant qu'elle existe dans le dossier courant. */
+  readonly infoEntry = computed<Entry | null>(() => {
+    const id = this.infoId();
+    return id ? this.folderEntries().find(e => e.id === id) ?? null : null;
+  });
+
   readonly actionContext = computed<ActionContext>(() => ({
     selection: this.selectedEntries(),
     total: this.entries().length,
@@ -238,15 +282,29 @@ export class BrowserStore implements ActionHost {
     this.api.getShares().subscribe(shares => this.shares.set(shares));
   }
 
-  /** Appelé à chaque changement d'URL. L'espace n'est rechargé que s'il change. */
-  setLocation(namespace: string, path: string): void {
+  /**
+   * Appelé à chaque changement d'URL. L'espace n'est rechargé que s'il change.
+   * `select` : nom d'un fichier du dossier à sélectionner (lien copié).
+   */
+  setLocation(namespace: string, path: string, select: string | null = null): void {
     const ns = namespace || this.me()?.username || '';
     const changed = ns !== this.namespace();
     this.namespace.set(ns);
     this.path.set(path);
     this.filter.set('');
     this.selection.set(EMPTY_SELECTION);
+    this.infoId.set(null);
+    this.pendingSelect = select ? `f:${joinPath(path, select)}` : null;
     if (changed && ns) this.reload();
+    else if (!this.loading()) this.applyPendingSelect();
+  }
+
+  private applyPendingSelect(): void {
+    const id = this.pendingSelect;
+    if (!id) return;
+    this.pendingSelect = null;
+    if (this.order().includes(id)) this.selection.set(selectOnly(id));
+    else this.notice.set(`« ${id.slice(2).split('/').pop()} » n'est plus dans ce dossier.`);
   }
 
   reload(): void {
@@ -263,6 +321,7 @@ export class BrowserStore implements ActionHost {
         this.allFiles.set(files);
         this.loading.set(false);
         this.selection.update(s => prune(s, this.order()));
+        if (!this.loadError()) this.applyPendingSelect();
       });
   }
 
@@ -351,29 +410,91 @@ export class BrowserStore implements ActionHost {
   focusFilter(): void { this.ui.focusFilter(); }
   newFolder(): void { this.folderDialog.set(true); }
 
-  /** Télécharge les fichiers de la sélection, l'un après l'autre (les dossiers sont ignorés : pas d'archive pour l'instant). */
+  /**
+   * Un seul fichier : téléchargé tel quel, avec progression. Plusieurs
+   * éléments, ou un dossier : archive zip fabriquée dans le navigateur
+   * (logic/archive.ts, logic/zip.ts), sous un plafond vérifié avant le
+   * premier octet. Un seul téléchargement à la fois.
+   */
   download(entries: readonly Entry[]): void {
-    const files = entries.filter(e => e.kind === 'file' && e.file).map(e => e.file!);
-    const next = (i: number): void => {
-      if (i >= files.length) return;
-      const f = files[i];
-      this.api.downloadFile(f.namespace, f.relative_path).subscribe({
-        next: blob => {
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = f.relative_path.split('/').pop() ?? 'fichier';
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-          setTimeout(() => next(i + 1), 150);
+    if (this.transfer()) { this.notice.set('Un téléchargement est déjà en cours.'); return; }
+    if (entries.length === 1 && entries[0].kind === 'file' && entries[0].file) {
+      const f = entries[0].file;
+      const name = f.relative_path.split('/').pop() ?? 'fichier';
+      this.fetchOne(f, { label: `« ${name} »`, loaded: 0, total: f.size, index: 1, count: 1 }, 0)
+        .then(blob => { if (blob) saveBlob(blob, name); })
+        .catch(err => this.notice.set(`Téléchargement de « ${name} » impossible : ${extractError(err)}`))
+        .finally(() => this.endTransfer());
+      return;
+    }
+    void this.archive(entries);
+  }
+
+  private async archive(entries: readonly Entry[]): Promise<void> {
+    const plan = planArchive(this.allFiles(), entries, this.path(), this.namespace());
+    if (plan.refusal) { this.notice.set(plan.refusal); return; }
+    const progress: Transfer = { label: `Archive « ${plan.name} »`, loaded: 0, total: plan.totalBytes, index: 0, count: plan.items.length };
+    const inputs: ZipInput[] = [];
+    let done = 0;
+    try {
+      for (const [i, item] of plan.items.entries()) {
+        const blob = await this.fetchOne(item.file, { ...progress, index: i + 1 }, done);
+        if (!blob) return; // annulé
+        inputs.push({ path: item.path, data: new Uint8Array(await blob.arrayBuffer()), date: new Date(item.file.updated_at) });
+        done += item.file.size;
+      }
+      saveBlob(new Blob(buildZip(inputs) as BlobPart[], { type: 'application/zip' }), plan.name);
+      void this.announcer.announce(`Archive ${plan.name} prête : ${plan.items.length} fichier${plan.items.length > 1 ? 's' : ''}.`);
+    } catch (err) {
+      const current = plan.items[inputs.length]?.path;
+      this.notice.set(`Archive impossible${current ? ` (« ${current} »)` : ''} : ${err instanceof Error && !(err instanceof HttpErrorResponse) ? err.message : extractError(err)}`);
+    } finally {
+      this.endTransfer();
+    }
+  }
+
+  /** Télécharge un fichier en tenant `transfer` à jour ; null si annulé. `before` : octets déjà reçus avant lui. */
+  private fetchOne(f: StoredFile, progress: Transfer, before: number): Promise<Blob | null> {
+    if (progress.index === 1) this.transferCancelled = false;
+    if (this.transferCancelled) return Promise.resolve(null);
+    this.transfer.set({ ...progress, loaded: before });
+    return new Promise<Blob | null>((resolve, reject) => {
+      const sub = this.api.downloadFileWithProgress(f.namespace, f.relative_path).subscribe({
+        next: event => {
+          if (event.type === HttpEventType.DownloadProgress) {
+            this.transfer.update(t => (t ? { ...t, loaded: before + Math.min(event.loaded, f.size) } : t));
+          } else if (event.type === HttpEventType.Response) {
+            resolve(event.body ?? new Blob());
+          }
         },
-        error: err => {
-          this.notice.set(`Téléchargement de « ${f.relative_path} » impossible : ${extractError(err)}`);
-          next(i + 1);
-        },
+        error: reject,
       });
-    };
-    next(0);
+      this.cancelCurrent = () => { sub.unsubscribe(); resolve(null); };
+    });
+  }
+
+  cancelTransfer(): void {
+    this.transferCancelled = true;
+    this.cancelCurrent?.();
+    this.endTransfer();
+    void this.announcer.announce('Téléchargement annulé.');
+  }
+
+  private endTransfer(): void {
+    this.cancelCurrent = null;
+    this.transfer.set(null);
+  }
+
+  showInfo(entry: Entry): void { this.infoId.set(entry.id); }
+  closeInfo(): void { this.infoId.set(null); }
+
+  /** Copie l'adresse de l'interface qui rouvre cet élément (connexion et droit requis : pas de lien public). */
+  copyLink(entry: Entry): void {
+    const link = entryLink(document.baseURI, this.namespace(), entry);
+    const done = () => void this.announcer.announce('Lien copié.');
+    const fallback = () => this.notice.set(`Copie impossible ici. Lien : ${link}`);
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(link).then(done, fallback);
+    else fallback();
   }
 
   // ── Suppression définitive, annulable quelques secondes ────────────────

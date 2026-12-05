@@ -20,17 +20,39 @@ describe('visibilité', () => {
     expect(ids(ctx({ selection: [file('a'), file('b')] }), 'bar')).toEqual(['download', 'delete']);
   });
 
-  it('en lecture seule : télécharger, jamais supprimer', () => {
+  it('en lecture seule : télécharger et informations, jamais supprimer', () => {
     const c = ctx({ selection: [file('a')], canWrite: false });
-    expect(ids(c, 'bar')).toEqual(['download']);
+    expect(ids(c, 'bar')).toEqual(['download', 'info']);
     expect(ids(c, 'menu')).not.toContain('delete');
+    expect(ids(c, 'menu')).toContain('copy-link');
   });
 
-  it('dossier seul : ouvrir et supprimer, pas télécharger', () => {
+  it('dossier vide seul : ouvrir et supprimer, pas télécharger', () => {
     const m = ids(ctx({ selection: [folder('d')] }), 'menu');
     expect(m).toContain('open');
     expect(m).toContain('delete');
     expect(m).not.toContain('download');
+  });
+
+  it('dossier qui contient des fichiers : téléchargeable (en archive)', () => {
+    const plein = { ...folder('d'), count: 3, size: 30 };
+    expect(ids(ctx({ selection: [plein] }), 'bar')).toEqual(['download', 'info', 'delete']);
+    expect(ids(ctx({ selection: [plein, folder('vide')] }), 'bar')).toEqual(['download', 'delete']);
+  });
+
+  it('informations et lien : un seul élément ; pas de lien vers un dossier non enregistré', () => {
+    expect(ids(ctx({ selection: [file('a'), file('b')] }), 'menu')).not.toContain('info');
+    expect(ids(ctx({ selection: [file('a'), file('b')] }), 'menu')).not.toContain('copy-link');
+    const pending = { ...folder('neuf'), pending: true };
+    expect(ids(ctx({ selection: [pending] }), 'menu')).toContain('info');
+    expect(ids(ctx({ selection: [pending] }), 'menu')).not.toContain('copy-link');
+  });
+
+  it('Alt+Entrée ouvre les informations quand la liste a le focus', () => {
+    const c = ctx({ selection: [file('a')] });
+    expect(actionForKey({ key: 'Enter', altKey: true }, c, true)?.id).toBe('info');
+    expect(actionForKey({ key: 'Enter', altKey: true }, c, false)).toBeNull();
+    expect(actionForKey({ key: 'Enter' }, ctx({ selection: [folder('d')] }), true)?.id).toBe('open');
   });
 
   it('« ouvrir » disparaît dès qu\'il y a plusieurs éléments', () => {

@@ -173,6 +173,12 @@ export class ApiService {
   /** URL de téléchargement — nécessite le header Authorization (posé par
    * authInterceptor), donc jamais utilisée directement dans un <a href>,
    * seulement via downloadFile() qui récupère le blob en XHR authentifié. */
+  /** Même chose avec progression : à combiner avec HttpEventType côté appelant. */
+  downloadFileWithProgress(namespace: string, relativePath: string): Observable<HttpEvent<Blob>> {
+    const url = `${this.base}/api/files/${encodeURIComponent(namespace)}/content/${encodePath(relativePath)}`;
+    return this.http.request(new HttpRequest('GET', url, null, { reportProgress: true, responseType: 'blob' }));
+  }
+
   downloadFile(namespace: string, relativePath: string): Observable<Blob> {
     const url = `${this.base}/api/files/${encodeURIComponent(namespace)}/content/${encodePath(relativePath)}`;
     return this.http.get(url, { responseType: 'blob' });

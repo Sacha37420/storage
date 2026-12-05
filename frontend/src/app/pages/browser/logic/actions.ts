@@ -18,6 +18,8 @@ export interface ActionContext {
 export interface ActionHost {
   open(entry: Entry): void;
   download(entries: readonly Entry[]): void;
+  showInfo(entry: Entry): void;
+  copyLink(entry: Entry): void;
   remove(entries: readonly Entry[]): void;
   selectAll(): void;
   clearSelection(): void;
@@ -48,7 +50,9 @@ export interface FileAction {
   run(host: ActionHost, ctx: ActionContext): void;
 }
 
-const hasFile = (ctx: ActionContext) => ctx.selection.some(e => e.kind === 'file');
+/** Au moins un fichier réel : un fichier, ou un dossier qui en contient. */
+const hasContent = (ctx: ActionContext) => ctx.selection.some(e => e.kind === 'file' || e.count > 0);
+const single = (ctx: ActionContext) => ctx.selection.length === 1;
 
 export const ACTIONS: readonly FileAction[] = [
   {
@@ -57,9 +61,21 @@ export const ACTIONS: readonly FileAction[] = [
     run: (host, ctx) => host.open(ctx.selection[0]),
   },
   {
+    // Un seul fichier : téléchargé tel quel. Plusieurs éléments ou un dossier : archive zip.
     id: 'download', label: 'Télécharger', icon: 'download', group: 'selection', inBar: true, inMenu: true,
-    visible: hasFile,
+    visible: hasContent,
     run: (host, ctx) => host.download(ctx.selection),
+  },
+  {
+    id: 'info', label: 'Informations', icon: 'info', group: 'selection', shortcut: 'Alt+Enter', inBar: true, inMenu: true,
+    visible: single,
+    run: (host, ctx) => host.showInfo(ctx.selection[0]),
+  },
+  {
+    // Un dossier créé ici et encore vide n'existe pas côté serveur : pas de lien.
+    id: 'copy-link', label: 'Copier le lien', icon: 'link', group: 'selection', inMenu: true,
+    visible: ctx => single(ctx) && !ctx.selection[0].pending,
+    run: (host, ctx) => host.copyLink(ctx.selection[0]),
   },
   {
     id: 'delete', label: 'Supprimer', icon: 'trash', group: 'selection', shortcut: 'Delete', danger: true, inBar: true, inMenu: true,
