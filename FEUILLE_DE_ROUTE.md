@@ -73,6 +73,7 @@ Le README le dit lui-même (l. 270).
 **Tâches :**
 - [x] README : retirer le renvoi vers `/api/schema/` et `/api/docs/` (404 hors DEBUG, l. 27) ; « runserver » → gunicorn (l. 283) ; tests (l. 270) ; §7 (sélection et gestes livrés) — fait le 2026-11-08 (travail de nuit, documentation seule)
 - [ ] Tableau des neuf consommateurs : voie (jeton transmis, compte de service, préfixe), partage ou préfixe, routes utilisées
+- [ ] 2026-12-05 : y ajouter **pro-domicile** (dixième consommateur) — compte de service `pro-domicile-admin`, préfixe `pro-domicile-` (un partage par professionnel + un pour l'aide), demandé dans sso-lab#32. Aucun code à changer côté storage ; la variable gérée `KEYCLOAK_SERVICE_WRITE_PREFIXES` est posée par l'administration du lab. Une fois en service : ajouter la paire à `.env.example` et passer « neuf » à « dix » dans l'en-tête
 - [ ] `.env.example` : `KEYCLOAK_TRUSTED_CLIENTS` (8 clients en service, 2 dans l'exemple) ; tdfc, arbre et atelier sont passés de `SERVICE_WRITE_SHARES` à `SERVICE_WRITE_PREFIXES`
 - [ ] Mettre à jour l'en-tête de `to_do_storage.md`, et le texte de son lot 3 : corbeille et refus dans les partages d'app sont abandonnés (Q1, Q2) — 2026-11-08 : une ligne d'en-tête datée ajoutée (renvoi ici) ; le texte du lot 3 n'est pas réécrit (archive)
 **Tests à passer avant de clore le lot :**
