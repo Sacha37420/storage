@@ -28,6 +28,18 @@ class MeView(APIView):
         })
 
 
+def _text(request, key: str) -> str:
+    """Champ texte du corps : absent ou null ⇒ '' ; autre chose qu'une chaîne
+    (nombre, liste, objet, ou corps qui n'est pas un objet) ⇒ 400, pas 500."""
+    data = request.data if hasattr(request.data, 'get') else {}
+    value = data.get(key)
+    if value is None:
+        return ''
+    if not isinstance(value, str):
+        raise DRFValidationError({key: ['Doit être une chaîne.']})
+    return value
+
+
 def _reserved_for_caller(name: str, user) -> bool:
     """Vrai si `name` est le partage ou sous le préfixe du compte de service appelant."""
     if not getattr(user, 'is_service_account', False):
@@ -62,7 +74,7 @@ class ShareListCreateView(APIView):
         })
 
     def post(self, request):
-        name = (request.data.get('name') or '').strip().lower()
+        name = _text(request, 'name').strip().lower()
         try:
             validate_namespace_slug(name)
         except DjangoValidationError as exc:
@@ -85,7 +97,7 @@ class ShareListCreateView(APIView):
 
         share = Share(name=name, owner_username=request.user.username)
 
-        parent_name = (request.data.get('parent') or '').strip().lower()
+        parent_name = _text(request, 'parent').strip().lower()
         if parent_name:
             share.parent = validate_new_parent(share, parent_name, enforce_same_owner=True)
 
@@ -118,10 +130,10 @@ class ShareDetailView(APIView):
 
     def patch(self, request, name):
         share = get_owned_share(request.user, name)
-        if 'parent' not in request.data:
+        if not hasattr(request.data, 'get') or 'parent' not in request.data:
             raise DRFValidationError({'parent': ['Requis (nom de partage, ou null/"" pour détacher).']})
-        parent_name = request.data.get('parent')
-        share.parent = validate_new_parent(share, (parent_name or '').strip().lower(), enforce_same_owner=True)
+        parent_name = _text(request, 'parent')
+        share.parent = validate_new_parent(share, parent_name.strip().lower(), enforce_same_owner=True)
         share.save(update_fields=['parent'])
         return Response(ShareSerializer(share).data)
 
@@ -146,7 +158,7 @@ class ShareMembersView(APIView):
 
     def post(self, request, name):
         share = get_owned_share(request.user, name)
-        email = (request.data.get('member_email') or '').strip().lower()
+        email = _text(request, 'member_email').strip().lower()
         if not email:
             raise DRFValidationError({'member_email': ['Requis.']})
         role = request.data.get('role', 'read')
@@ -166,7 +178,8 @@ class ShareMemberDetailView(APIView):
 
     def delete(self, request, name, email):
         share = get_owned_share(request.user, name)
-        deleted, _ = ShareMember.objects.filter(share=share, member_email=email).delete()
+        # Stocké en minuscules à l'ajout (POST) : même normalisation ici.
+        deleted, _ = ShareMember.objects.filter(share=share, member_email=email.strip().lower()).delete()
         if not deleted:
             raise NotFound(f"'{email}' n'est pas membre de '{name}'.")
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -191,7 +204,7 @@ class FileListUploadView(APIView):
         require_write(access)
 
         upload = request.FILES.get('file')
-        relative_path = (request.data.get('relative_path') or '').strip()
+        relative_path = _text(request, 'relative_path').strip()
         if not upload:
             raise DRFValidationError({'file': ['Requis.']})
         try:
