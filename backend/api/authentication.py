@@ -166,6 +166,11 @@ class KeycloakJWTAuthentication(BaseAuthentication):
             )
 
         user = KeycloakUser(claims)
+        # `service:<client_id>` est l'identité des comptes de service
+        # (KeycloakServiceUser.username), propriétaire des partages qu'ils
+        # créent : un compte humain qui porterait ce nom en hériterait.
+        if user.username.startswith('service:'):
+            raise AuthenticationFailed("Nom d'utilisateur réservé aux comptes de service.")
         # Alimente le registre des comptes connus à chaque requête authentifiée
         # (pas seulement /api/me/) : c'est ce qui permet à la création d'un
         # partage de détecter une collision avec un username, cf. views.py.

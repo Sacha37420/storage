@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError as DRFValidationError
 
-from .models import Share, ShareMember
+from .models import KnownUser, Share, ShareMember, StoredFile
 from .validators import _SLUG_RE
 
 # Garde-fou défensif contre une remontée de chaîne parent trop longue (cycle
@@ -46,9 +46,17 @@ def resolve_namespace(namespace: str, user) -> NamespaceAccess:
         # Le nom auto-créé passe la même validation qu'un nom saisi (slug, 64
         # caractères au plus) : get_or_create n'appelle pas full_clean().
         if user.write_prefix and namespace.startswith(user.write_prefix) and _SLUG_RE.match(namespace):
-            share, _ = Share.objects.get_or_create(
-                name=namespace, defaults={'owner_username': user.username},
-            )
+            share = Share.objects.filter(name=namespace).first()
+            if share is None:
+                # Jamais de partage auto-créé sur l'espace personnel d'un compte
+                # (ou sur des fichiers restés sans partage) : le service en
+                # lirait tout le contenu.
+                if (KnownUser.objects.filter(username=namespace).exists()
+                        or StoredFile.objects.filter(namespace=namespace).exists()):
+                    raise PermissionDenied(f"Ce compte de service n'a pas accès à '{namespace}'.")
+                share, _ = Share.objects.get_or_create(
+                    name=namespace, defaults={'owner_username': user.username},
+                )
             return NamespaceAccess(namespace=namespace, can_write=True, share=share)
         raise PermissionDenied(f"Ce compte de service n'a pas accès à '{namespace}'.")
 
