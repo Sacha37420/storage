@@ -186,6 +186,23 @@ class ShareContractTests(_Contrat):
         self.assertIn('name', r.json())
         self.assertEqual(Share.objects.get(name='vacances').owner_username, 'bob')
 
+    def test_champ_non_textuel_400(self):
+        # Un nombre, une liste ou un corps qui n'est pas un objet : refus 400,
+        # jamais une erreur 500 (`.strip()` sur autre chose qu'une chaîne).
+        for corps in ({'name': 123}, {'name': ['a']}, {'name': 'ok', 'parent': 5}, ['ok']):
+            with self.subTest(corps=corps):
+                r = self.client.post('/api/shares/', corps, format='json', **self.as_())
+                self.assertEqual(r.status_code, 400)
+        self.assertFalse(Share.objects.filter(name='ok').exists())
+        Share.objects.create(name='vacances', owner_username='alice')
+        r = self.client.post('/api/shares/vacances/members/', {'member_email': 42},
+                             format='json', **self.as_())
+        self.assertEqual(r.status_code, 400)
+        r = self.client.patch('/api/shares/vacances/', {'parent': ['x']}, format='json', **self.as_())
+        self.assertEqual(r.status_code, 400)
+        r = self.client.patch('/api/shares/vacances/', ['parent'], format='json', **self.as_())
+        self.assertEqual(r.status_code, 400)
+
     def test_nom_invalide_400(self):
         for nom in ('', '-abc', 'abc-', 'a_b', 'a b', 'x' * 65):
             with self.subTest(nom=nom):
@@ -309,6 +326,14 @@ class ShareMembersContractTests(_Contrat):
         url = self.url + 'bob@example.org/'
         self.assertEqual(self.client.delete(url, **self.as_()).status_code, 204)
         self.assertEqual(self.client.delete(url, **self.as_()).status_code, 404)
+
+    def test_retrait_insensible_a_la_casse(self):
+        # L'ajout met l'adresse en minuscules : le retrait doit la retrouver
+        # quelle que soit la casse de l'URL.
+        self.client.post(self.url, {'member_email': 'Bob@Example.org'}, format='json', **self.as_())
+        r = self.client.delete(self.url + 'Bob@Example.org/', **self.as_())
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(ShareMember.objects.filter(share=self.share).exists())
 
     def test_le_membre_retire_perd_l_acces(self):
         ShareMember.objects.create(share=self.share, member_email='bob@example.org')
