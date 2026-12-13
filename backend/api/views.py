@@ -185,6 +185,10 @@ class ShareMemberDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+# Marge pour l'enveloppe multipart (limites, en-têtes de partie, relative_path).
+_MULTIPART_OVERHEAD = 64 * 1024
+
+
 class FileListUploadView(APIView):
     """
     GET  /api/files/<namespace>/ — liste (option ?prefix=).
@@ -202,6 +206,18 @@ class FileListUploadView(APIView):
     def post(self, request, namespace):
         access = resolve_namespace(namespace, request.user)
         require_write(access)
+
+        # Refus AVANT de lire le corps : sinon Django écrit tout l'envoi dans
+        # un fichier temporaire, quelle que soit sa taille, avant le contrôle
+        # de upload.size ci-dessous. La marge couvre l'enveloppe multipart.
+        try:
+            length = int(request.META.get('CONTENT_LENGTH') or 0)
+        except ValueError:
+            length = 0
+        if length > settings.MAX_UPLOAD_BYTES + _MULTIPART_OVERHEAD:
+            raise DRFValidationError(
+                {'file': [f'Fichier trop volumineux (max {settings.MAX_UPLOAD_BYTES} octets).']}
+            )
 
         upload = request.FILES.get('file')
         relative_path = _text(request, 'relative_path').strip()
