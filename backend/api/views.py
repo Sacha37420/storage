@@ -37,6 +37,8 @@ def _text(request, key: str) -> str:
         return ''
     if not isinstance(value, str):
         raise DRFValidationError({key: ['Doit être une chaîne.']})
+    if '\x00' in value:
+        raise DRFValidationError({key: ['Caractère interdit.']})
     return value
 
 
@@ -161,6 +163,9 @@ class ShareMembersView(APIView):
         email = _text(request, 'member_email').strip().lower()
         if not email:
             raise DRFValidationError({'member_email': ['Requis.']})
+        if len(email) > ShareMember._meta.get_field('member_email').max_length:
+            # Colonne de 254 caractères : PostgreSQL refuserait l'écriture (500).
+            raise DRFValidationError({'member_email': ['Trop long.']})
         role = request.data.get('role', 'read')
         if role not in ('read', 'write'):
             raise DRFValidationError({'role': ["Doit être 'read' ou 'write'."]})
@@ -234,6 +239,9 @@ class FileListUploadView(APIView):
             )
 
         content_type = upload.content_type or mimetypes.guess_type(relative_path)[0] or ''
+        if len(content_type) > StoredFile._meta.get_field('content_type').max_length:
+            # Illisible pour content_safety de toute façon ; PostgreSQL refuserait (500).
+            content_type = mimetypes.guess_type(relative_path)[0] or ''
 
         existing = StoredFile.objects.filter(namespace=namespace, relative_path=relative_path).first()
         if existing:
