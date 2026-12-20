@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from django.conf import settings
+
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError as DRFValidationError
 
 from .models import KnownUser, Share, ShareMember, StoredFile
@@ -42,6 +44,10 @@ def resolve_namespace(namespace: str, user) -> NamespaceAccess:
     if getattr(user, 'is_service_account', False):
         if namespace == user.write_share:
             share = Share.objects.filter(name=namespace).first()
+            # Même garde que pour le préfixe : sans partage, jamais l'espace
+            # personnel d'un compte homonyme.
+            if share is None and KnownUser.objects.filter(username=namespace).exists():
+                raise PermissionDenied(f"Ce compte de service n'a pas accès à '{namespace}'.")
             return NamespaceAccess(namespace=namespace, can_write=True, share=share)
         # Le nom auto-créé passe la même validation qu'un nom saisi (slug, 64
         # caractères au plus) : get_or_create n'appelle pas full_clean().
@@ -61,6 +67,10 @@ def resolve_namespace(namespace: str, user) -> NamespaceAccess:
         raise PermissionDenied(f"Ce compte de service n'a pas accès à '{namespace}'.")
 
     if namespace == user.username:
+        # Nom promis au partage exact d'un compte de service : ses fichiers y
+        # sont déposés même sans ligne Share (partage non encore créé).
+        if namespace in settings.KEYCLOAK_SERVICE_WRITE_SHARES.values():
+            raise PermissionDenied(f"L'espace '{namespace}' est réservé à une app du lab.")
         # Les fichiers sont rangés par nom d'espace : un partage de même nom créé
         # par un autre compte (avant la première connexion de celui-ci, ou un
         # compte Keycloak nommé comme un partage existant) lirait tout l'espace
