@@ -35,21 +35,24 @@ MDP=$(grep -E '^E2EDEV_PASSWORD=' "$LAB_ROOT/sso-lab/.env" | cut -d= -f2-)
 
 docker exec lab-runner rm -rf "$WORK"
 docker exec lab-runner mkdir -p "$WORK/e2e" "$WORK/captures"
-docker cp -q "$FRONT/e2e/gestes.spec.ts" "lab-runner:$WORK/e2e/"
+# Par un tube et non `docker cp` : le runner est en lecture seule, son /tmp est en mémoire.
+tar -C "$FRONT/e2e" -cf - gestes.spec.ts | docker exec -i lab-runner tar -C "$WORK/e2e" --no-same-owner -xf -
 ENV_DIST=()
 if [[ $DEPLOYE -eq 0 ]]; then
-  docker cp -q "$FRONT/dist/storage-frontend/browser" "lab-runner:$WORK/dist"
+  docker exec lab-runner mkdir -p "$WORK/dist"
+  tar -C "$FRONT/dist/storage-frontend/browser" -cf - . | docker exec -i lab-runner tar -C "$WORK/dist" --no-same-owner -xf -
   ENV_DIST=(-e "E2E_GESTES_DIST=$WORK/dist")
 fi
 
 set +e
+export E2E_PASSWORD="$MDP"
 docker exec -w /app \
-  -e E2E_GESTES=1 -e "E2E_APP_URL=https://$DOMAINE/storage/" -e E2E_USER=e2edev -e "E2E_PASSWORD=$MDP" \
+  -e E2E_GESTES=1 -e "E2E_APP_URL=https://$DOMAINE/storage/" -e E2E_USER=e2edev -e E2E_PASSWORD \
   -e "E2E_DOMAIN=$DOMAINE" -e "E2E_TEST_DIR=$WORK/e2e" -e NODE_PATH=/app/node_modules \
   -e "E2E_GESTES_SHOTS=$WORK/captures" "${ENV_DIST[@]}" \
   lab-runner npx playwright test --config /app/playwright.config.ts --reporter=list ${FILTRE:+-g "$FILTRE"}
 code=$?
 set -e
-if [[ -n "${CAPTURES:-}" ]]; then mkdir -p "$CAPTURES"; docker cp -q "lab-runner:$WORK/captures/." "$CAPTURES/" || true; fi
+if [[ -n "${CAPTURES:-}" ]]; then mkdir -p "$CAPTURES"; docker exec lab-runner tar -C "$WORK/captures" -cf - . | tar -C "$CAPTURES" -xf - || true; fi
 docker exec lab-runner rm -rf "$WORK"
 exit $code
