@@ -227,6 +227,7 @@ les routes de partages. Routes abrégées : `files` = `/api/files/<espace>/`, `c
 | `code-route` | a (`azp=code-route`) | `code-route` | `POST files`, `GET`/`DELETE content` |
 | `craft-lab` | a + c (`azp=craft-lab`) ; le navigateur lit aussi les icônes | `craft-lab` | `POST files` ; navigateur : `GET content` |
 | `bilan-thermique` | a (`azp=bilan-thermique`), si `STORAGE_DOCUMENTS_ENABLED` | espace personnel de l'utilisateur | `POST files` |
+| `robot-lab` | a (`azp=robot-lab`) | espace personnel de l'utilisateur, dossier `robot-lab/` | `POST files`, `GET`/`DELETE …/content/` |
 | `restauration` | b, un partage (`restauration-admin`) | `restauration` | `POST files`, `GET`/`DELETE content` |
 | `conciergerie` | b, préfixe (`conciergerie-admin`) ; le navigateur d'un co-propriétaire lit aussi les factures | `conciergerie-bien-<id>` | `POST files`, `GET`/`DELETE content` ; `POST`/`GET shares`, `PATCH shares/<nom>/` (parent) ; `GET`/`POST`/`DELETE` membres ; navigateur : `GET content` |
 | `traitement-de-fichiers-compils` | b, préfixe (`traitement-de-fichiers-compils-admin`) ; le navigateur lit aussi les fichiers | `tdfc-<id>`, conteneur `traitement-de-fichiers-compils` | les mêmes, plus `GET files` (liste), `DELETE shares/<nom>/` ; navigateur : `GET content` |
