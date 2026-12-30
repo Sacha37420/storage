@@ -217,7 +217,7 @@ Ce champ n'est pas modifiable par l'API ; il se pose par commande (section 4). I
 ### Les apps qui consomment l'API
 
 Relevé du 2026-12-05 dans le client storage de chaque app, recoupé avec la configuration en service
-(sso-lab#32). Dix apps, plus une extension de navigateur hors du lab. L'interface de `storage` elle-même utilise en plus `GET /api/me/` et toutes
+(sso-lab#32). Onze apps, plus une extension de navigateur hors du lab. L'interface de `storage` elle-même utilise en plus `GET /api/me/` et toutes
 les routes de partages. Routes abrégées : `files` = `/api/files/<espace>/`, `content` =
 `…/content/<chemin>`, `shares` = `/api/shares/`.
 
