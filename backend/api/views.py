@@ -87,6 +87,12 @@ class ShareListCreateView(APIView):
         # <namespace>/<chemin> ambigu.
         if name == request.user.username or KnownUser.objects.filter(username=name).exists():
             raise DRFValidationError({'name': ["Ce nom est déjà utilisé comme identifiant de compte."]})
+        # Fichiers personnels restés sous ce nom (compte renommé dans Keycloak : KnownUser a
+        # suivi le nouveau username, pas les fichiers) : le propriétaire du partage les lirait.
+        if not _reserved_for_caller(name, request.user) and StoredFile.objects.filter(
+            namespace=name, share__isnull=True
+        ).exists():
+            raise DRFValidationError({'name': ["Ce nom est déjà utilisé comme identifiant de compte."]})
 
         # Les noms promis à un compte de service (son partage, son préfixe) ne
         # se prennent pas par self-service : le compte de service écrirait
